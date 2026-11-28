@@ -1,0 +1,279 @@
+#include <Wire.h>
+#include <Adafruit_PWMServoDriver.h>
+
+// ---------------- L298N MOTOR PINS (Differential PWM Drive) ----------------
+const int ENA = 5;  // Left PWM (remove ENA jumper)
+const int ENB = 6;  // Right PWM (remove ENB jumper)
+const int IN1 = 8;
+const int IN2 = 9;
+const int IN3 = 10;
+const int IN4 = 11;
+
+// ---------------- 3x ULTRASONIC SAFETY SENSORS ----------------
+const int TRIG_FRONT = 4,  ECHO_FRONT = 7;
+const int TRIG_LEFT  = 12, ECHO_LEFT  = 13;
+const int TRIG_RIGHT = A2, ECHO_RIGHT = A3;
+const int OBSTACLE_CM = 18; // Hardware reflex stop distance
+
+// ---------------- ANALOG SENSORS ----------------
+const int PIN_MQ_GAS   = A0;
+const int PIN_MOISTURE = A1;
+const int SOIL_DRY_RAW = 1023; // Calibrate in dry air
+const int SOIL_WET_RAW = 320;  // Calibrate in water
+
+// ---------------- PCA9685 SERVOS ----------------
+Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
+#define SERVOMIN 120
+#define SERVOMAX 520
+
+const uint8_t CH_BASE  = 0;
+const uint8_t CH_LOWER = 1;
+const uint8_t CH_UPPER = 2;
+const uint8_t CH_CLAW  = 3;
+const uint8_t CH_PROBE = 4; // Soil moisture probe servo
+
+// Exact mechanical limits
+const int BASE_MIN  = 0, BASE_MAX  = 180;
+const int LOWER_MIN = 0, LOWER_MAX = 120;
+const int UPPER_MIN = 0, UPPER_MAX = 90;
+const int CLAW_MIN  = 0, CLAW_MAX  = 45;
+
+const int PROBE_UP   = 0;
+const int PROBE_DOWN = 90;
+
+int baseAngle  = 90;
+int lowerAngle = 60;
+int upperAngle = 45;
+int clawAngle  = 20;
+bool probeDown = false;
+
+// ---------------- SAFETY & WATCHDOG STATE ----------------
+bool systemKilled = false;
+bool isDriving    = false;
+unsigned long lastCmdTime       = 0;
+unsigned long lastTelemetryTime = 0;
+const unsigned long WATCHDOG_MS  = 600;
+const unsigned long TELEMETRY_MS = 400;
+
+String inputLine = "";
+
+void setServoAngle(uint8_t ch, int angle) {
+  angle = constrain(angle, 0, 180);
+  int pulse = map(angle, 0, 180, SERVOMIN, SERVOMAX);
+  pwm.setPWM(ch, 0, pulse);
+}
+
+void homeAllServos() {
+  baseAngle  = 90;
+  lowerAngle = 60;
+  upperAngle = 45;
+  clawAngle  = 20;
+  probeDown  = false;
+
+  setServoAngle(CH_BASE,  baseAngle);
+  setServoAngle(CH_LOWER, lowerAngle);
+  setServoAngle(CH_UPPER, upperAngle);
+  setServoAngle(CH_CLAW,  clawAngle);
+  setServoAngle(CH_PROBE, PROBE_UP);
+}
+
+void stopCar() {
+  isDriving = false;
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+}
+
+// Convert steer_deg (-45..+45) and speed (0.0..1.0) into left/right PWM
+void driveDifferential(float steerDeg, float speedNorm) {
+  if (systemKilled || probeDown || speedNorm <= 0.01) {
+    stopCar();
+    return;
+  }
+
+  int basePWM = constrain((int)(speedNorm * 235.0), 0, 255);
+  // Positive steerDeg turns right (slow right wheels); negative turns left
+  float turnRatio = constrain(steerDeg / 45.0, -1.0, 1.0);
+
+  int leftPWM  = basePWM;
+  int rightPWM = basePWM;
+
+  if (turnRatio > 0) {
+    rightPWM = (int)(basePWM * (1.0 - 0.85 * turnRatio));
+  } else if (turnRatio < 0) {
+    leftPWM  = (int)(basePWM * (1.0 + 0.85 * turnRatio));
+  }
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  analogWrite(ENA, constrain(leftPWM, 0, 255));
+  analogWrite(ENB, constrain(rightPWM, 0, 255));
+  isDriving = true;
+}
+
+int readUltrasonicCM(int trigPin, int echoPin) {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  long dur = pulseIn(echoPin, HIGH, 12000);
+  if (dur == 0) return 999;
+  return (int)(dur * 0.034 / 2.0);
+}
+
+bool checkCloseObstacle() {
+  int dF = readUltrasonicCM(TRIG_FRONT, ECHO_FRONT);
+  int dL = readUltrasonicCM(TRIG_LEFT,  ECHO_LEFT);
+  int dR = readUltrasonicCM(TRIG_RIGHT, ECHO_RIGHT);
+  return (dF < OBSTACLE_CM || dL < OBSTACLE_CM || dR < OBSTACLE_CM);
+}
+
+void sendTelemetry(bool blocked) {
+  int gasRaw  = analogRead(PIN_MQ_GAS);
+  int gasPct  = constrain(map(gasRaw, 0, 1023, 0, 100), 0, 100);
+  int soilRaw = analogRead(PIN_MOISTURE);
+  int soilPct = constrain(map(soilRaw, SOIL_DRY_RAW, SOIL_WET_RAW, 0, 100), 0, 100);
+
+  Serial.print("{\"gas_raw\":");   Serial.print(gasRaw);
+  Serial.print(",\"gas_pct\":");   Serial.print(gasPct);
+  Serial.print(",\"soil_raw\":");  Serial.print(soilRaw);
+  Serial.print(",\"soil_pct\":");  Serial.print(soilPct);
+  Serial.print(",\"obs\":");       Serial.print(blocked ? 1 : 0);
+  Serial.print(",\"probe\":\"");   Serial.print(probeDown ? "DOWN" : "UP");
+  Serial.print("\",\"killed\":");  Serial.print(systemKilled ? 1 : 0);
+  Serial.println("}");
+}
+
+void processCommand(String cmd) {
+  cmd.trim();
+  if (cmd.length() == 0) return;
+  lastCmdTime = millis();
+
+  char type = cmd.charAt(0);
+
+  if (type == 'K') {
+    // EMERGENCY KILLSWITCH
+    systemKilled = true;
+    stopCar();
+    sendTelemetry(false);
+  }
+  else if (type == 'R') {
+    // RE-ARM SYSTEM
+    systemKilled = false;
+    sendTelemetry(false);
+  }
+  else if (type == 'S') {
+    stopCar();
+  }
+  else if (type == 'D') {
+    // Format: D,<steer_deg>,<speed>
+    int c1 = cmd.indexOf(',');
+    int c2 = cmd.indexOf(',', c1 + 1);
+    if (c1 > 0 && c2 > c1) {
+      float steer = cmd.substring(c1 + 1, c2).toFloat();
+      float spd   = cmd.substring(c2 + 1).toFloat();
+      if (!checkCloseObstacle()) {
+        driveDifferential(steer, spd);
+      } else {
+        stopCar();
+      }
+    }
+  }
+  else if (type == 'M') {
+    // Stop rover & drop soil moisture probe
+    stopCar();
+    probeDown = true;
+    setServoAngle(CH_PROBE, PROBE_DOWN);
+    delay(400);
+    sendTelemetry(false);
+  }
+  else if (type == 'U') {
+    // Lift soil moisture probe
+    probeDown = false;
+    setServoAngle(CH_PROBE, PROBE_UP);
+    sendTelemetry(false);
+  }
+  else if (type == 'H') {
+    stopCar();
+    homeAllServos();
+    sendTelemetry(false);
+  }
+  else if (type == 'A' && !systemKilled) {
+    // Format: A,<joint_char>,<delta_deg>  (e.g. A,B,10)
+    int c1 = cmd.indexOf(',');
+    int c2 = cmd.indexOf(',', c1 + 1);
+    if (c1 > 0 && c2 > c1) {
+      char joint = cmd.charAt(c1 + 1);
+      int delta  = cmd.substring(c2 + 1).toInt();
+
+      if (joint == 'B') {
+        baseAngle = constrain(baseAngle + delta, BASE_MIN, BASE_MAX);
+        setServoAngle(CH_BASE, baseAngle);
+      } else if (joint == 'L') {
+        lowerAngle = constrain(lowerAngle + delta, LOWER_MIN, LOWER_MAX);
+        setServoAngle(CH_LOWER, lowerAngle);
+      } else if (joint == 'U') {
+        upperAngle = constrain(upperAngle + delta, UPPER_MIN, UPPER_MAX);
+        setServoAngle(CH_UPPER, upperAngle);
+      } else if (joint == 'C') {
+        clawAngle = constrain(clawAngle + delta, CLAW_MIN, CLAW_MAX);
+        setServoAngle(CH_CLAW, clawAngle);
+      }
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(ENA, OUTPUT); pinMode(ENB, OUTPUT);
+  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);
+  stopCar();
+
+  pinMode(TRIG_FRONT, OUTPUT); pinMode(ECHO_FRONT, INPUT);
+  pinMode(TRIG_LEFT,  OUTPUT); pinMode(ECHO_LEFT,  INPUT);
+  pinMode(TRIG_RIGHT, OUTPUT); pinMode(ECHO_RIGHT, INPUT);
+
+  pwm.begin();
+  pwm.setPWMFreq(50);
+  delay(10);
+  homeAllServos();
+}
+
+void loop() {
+  // 1. Hardware ultrasonic safety stop
+  bool blocked = checkCloseObstacle();
+  if (blocked && isDriving) {
+    stopCar();
+  }
+
+  // 2. Read serial commands from Raspberry Pi 5
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n') {
+      processCommand(inputLine);
+      inputLine = "";
+    } else {
+      inputLine += c;
+    }
+  }
+
+  // 3. Watchdog fail-safe: stop motors if Pi 5 stops sending commands
+  if (isDriving && (millis() - lastCmdTime > WATCHDOG_MS)) {
+    stopCar();
+  }
+
+  // 4. Send live Gas & Soil telemetry back to Pi 5
+  if (millis() - lastTelemetryTime >= TELEMETRY_MS) {
+    lastTelemetryTime = millis();
+    sendTelemetry(blocked);
+  }
+}
