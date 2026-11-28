@@ -1,0 +1,106 @@
+================================================================================
+SHODH — SMART HABITAT OBSTACLE AND DATA HARVESTER
+COMPLETE HARDWARE & CIRCUIT CONNECTIONS GUIDE
+================================================================================
+
+1. HIGH-LEVEL SYSTEM CONNECTIONS (COMPUTE & USB BUS)
+--------------------------------------------------------------------------------
+Component A          Component B          Connection / Interface
+-------------------  -------------------  --------------------------------------
+Raspberry Pi 5       Arduino Uno          USB-A to USB-B Cable (/dev/ttyACM0 or
+                                          /dev/ttyUSB0 at 115200 baud)
+Raspberry Pi 5       USB Webcam           USB 2.0 / 3.0 Port (640x480 MJPG)
+Raspberry Pi 5       Power Supply         5V / 5A USB-C Power Bank or Buck Reg.
+
+
+2. 4WD DRIVETRAIN & L298N MOTOR DRIVER -> ARDUINO UNO
+--------------------------------------------------------------------------------
+* Note: Wire Front-Left + Rear-Left motors in parallel to OUT1/OUT2.
+* Note: Wire Front-Right + Rear-Right motors in parallel to OUT3/OUT4.
+
+L298N Pin            Arduino Uno / Motor  Function
+-------------------  -------------------  --------------------------------------
+ENA                  Pin D5 (PWM)         Left Motors Speed Control
+IN1                  Pin D2               Left Motors Direction A
+IN2                  Pin D3               Left Motors Direction B
+IN3                  Pin D4               Right Motors Direction A
+IN4                  Pin D7               Right Motors Direction B
+ENB                  Pin D6 (PWM)         Right Motors Speed Control
+OUT1 & OUT2          Left DC Motors       Left Side 4WD Drive Output
+OUT3 & OUT4          Right DC Motors      Right Side 4WD Drive Output
+12V (VMS)            Battery (+)          7.4V - 11.1V Li-Ion Battery Positive
+GND                  Battery (-) & Uno GND Common Ground (CRITICAL)
+
+
+3. ULTRASONIC OBSTACLE SENSORS (HC-SR04 x3) -> ARDUINO UNO
+--------------------------------------------------------------------------------
+Sensor Position      Sensor Pin           Arduino Uno Pin
+-------------------  -------------------  --------------------------------------
+Front Ultrasonic     VCC                  5V
+Front Ultrasonic     GND                  GND
+Front Ultrasonic     TRIG_F               Pin D8
+Front Ultrasonic     ECHO_F               Pin D9
+
+Left Ultrasonic      VCC                  5V
+Left Ultrasonic      GND                  GND
+Left Ultrasonic      TRIG_L               Pin D10
+Left Ultrasonic      ECHO_L               Pin D11
+
+Right Ultrasonic     VCC                  5V
+Right Ultrasonic     GND                  GND
+Right Ultrasonic     TRIG_R               Pin D12
+Right Ultrasonic     ECHO_R               Pin D13
+
+
+4. ENVIRONMENTAL SENSORS & SOIL PROBE SERVO -> ARDUINO UNO
+--------------------------------------------------------------------------------
+Module               Module Pin           Arduino Uno / Power Pin
+-------------------  -------------------  --------------------------------------
+MQ Gas Sensor        VCC                  5V
+(Air Quality / Gas)  GND                  GND
+                     AOUT                 Pin A0 (Analog Input)
+
+Capacitive Soil      VCC                  5V (or 3.3V)
+Moisture Sensor      GND                  GND
+                     AOUT                 Pin A1 (Analog Input)
+
+Soil Probe Servo     Signal (Yellow/Org)  Pin A2 (Digital Servo PWM)
+(SG90 Micro Servo)   VCC (Red)            5V Rail
+                     GND (Brown/Black)    GND
+
+
+5. 4-DOF ROBOTIC ARM -> PCA9685 16-CHANNEL SERVO DRIVER -> ARDUINO UNO
+--------------------------------------------------------------------------------
+* CRITICAL: Do NOT power the 4 robotic arm servos from the Arduino 5V pin.
+* Connect an external 5V-6V (3A+) DC Buck Converter to the PCA9685 green V+ terminal.
+
+PCA9685 Pin          Connected To         Function
+-------------------  -------------------  --------------------------------------
+VCC                  Arduino 5V           Logic Power for PCA9685 Chip
+GND                  Arduino GND          Common Logic & Power Ground
+SDA                  Arduino Pin A4       I2C Data Line
+SCL                  Arduino Pin A5       I2C Clock Line
+V+ (Screw Terminal)  External 5V-6V (+)   Servo Motor Power Supply
+GND (Screw Terminal) External 5V-6V (-)   Servo Power Ground (tied to Uno GND)
+
+PCA9685 Channel      Robotic Arm Joint    Default Home Angle
+-------------------  -------------------  --------------------------------------
+Channel 0 (CH0)      Base Rotation Servo  90 deg
+Channel 1 (CH1)      Lower Shoulder Servo 90 deg
+Channel 2 (CH2)      Upper Elbow Servo    90 deg
+Channel 3 (CH3)      Claw / Gripper Servo 45 deg
+
+
+6. POWER DISTRIBUTION & WIRING SAFETY CHECKLIST
+--------------------------------------------------------------------------------
+[1] COMMON GROUND: Ensure Battery (-), L298N GND, Arduino Uno GND, PCA9685 GND,
+    and all sensor GND pins are connected together. Without a common ground,
+    PWM signals and serial communication will behave erratically.
+[2] MOTOR POLARITY: If one side spins backward during a FORWARD command, swap
+    the two motor wires on that side's L298N terminal (e.g., swap OUT1 & OUT2).
+[3] ISOLATED SERVO POWER: Keep the 4-DOF arm servos powered strictly through the
+    PCA9685 V+ terminal via a dedicated 5V/3A buck converter so sudden arm
+    movements do not cause brownouts or resets on the Arduino Uno or Pi 5.
+[4] USB SERIAL PORT: Plug the Arduino Uno directly into a Raspberry Pi 5 USB
+    port; rover.py auto-detects /dev/ttyACM0 or /dev/ttyUSB0 at 115200 baud.
+================================================================================
