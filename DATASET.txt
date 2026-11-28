@@ -1,0 +1,96 @@
+================================================================================
+SHODH — SMART HABITAT OBSTACLE AND DATA HARVESTER
+COMPLETE DATASET, MODEL WEIGHTS & WEBSITE SOURCE REGISTRY (TEXT FORMAT)
+================================================================================
+
+1. ACTIVE PRETRAINED DETECTION MODEL & DIRECT DOWNLOAD WEBSITES
+--------------------------------------------------------------------------------
+Model Architecture : MobileNet-SSD (Caffe DNN, 300x300 input, mAP = 0.727 on VOC0712)
+Pretraining Data   : MS COCO (backbone pretraining) + PASCAL VOC 2007 & 2012 (fine-tuned)
+
+- Primary GitHub Repository (Model & Training Scripts):
+  https://github.com/chuanqi305/MobileNet-SSD
+
+- Network Architecture File (MobileNetSSD_deploy.prototxt):
+  https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/master/voc/MobileNetSSD_deploy.prototxt
+  Mirror: https://raw.githubusercontent.com/djmv/MobilNet_SSD_opencv/master/MobileNetSSD_deploy.prototxt
+
+- Pretrained Weights File (MobileNetSSD_deploy.caffemodel):
+  https://huggingface.co/spaces/Imran606/cds/resolve/main/MobileNetSSD_deploy.caffemodel
+  Mirror: https://raw.githubusercontent.com/djmv/MobilNet_SSD_opencv/master/MobileNetSSD_deploy.caffemodel
+
+- Active 21-Class Detection Labels (Index 0 to 20):
+  0: BG (Background)   7: CAR          14: MOTO
+  1: AERO              8: CAT          15: PERSON
+  2: BIKE              9: CHAIR        16: PLANT
+  3: BIRD             10: COW          17: SHEEP
+  4: BOAT             11: TABLE        18: SOFA
+  5: BOTTLE           12: DOG          19: TRAIN
+  6: BUS              13: HORSE        20: TV
+
+2. BENCHMARK DATASETS FOR OBSTACLE, POTHOLE & ROVER TERRAIN TRAINING
+--------------------------------------------------------------------------------
+[A] PASCAL VOC 2007 & 2012 (21,503 Images — General Indoor/Outdoor Objects)
+  - Website : http://host.robots.ox.ac.uk/pascal/VOC/
+  - Mirror  : https://pjreddie.com/projects/pascal-voc-dataset-mirror/
+  - Classes : chair, bottle, person, diningtable, sofa, pottedplant, tvmonitor
+
+[B] RDD2022 — Multi-National Road Damage & Pothole Dataset (47,420 Images)
+  - GitHub  : https://github.com/sekilab/RoadDamageDetector
+  - Portal  : https://crddc2022.sekilab.global/
+  - Classes : D40 (Pothole), D00 (Longitudinal Crack), D10 (Transverse Crack), D20 (Alligator Crack)
+
+[C] Pothole Detection Dataset (300–665+ Labeled Ground Pothole Images)
+  - Kaggle  : https://www.kaggle.com/datasets/atulyakumar98/pothole-detection-dataset
+  - Classes : pothole, normal_road
+
+[D] NASA JPL AI4Mars Terrain Dataset (35,000+ Rover-Perspective Surface Images)
+  - GitHub  : https://github.com/nasa-jpl/AI4Mars
+  - Classes : soil, bedrock, sand, big_rock, rover_track, hole
+
+[E] SUN RGB-D Indoor Scene & Low-Obstacle Dataset (10,335 Images)
+  - Website : https://rgbd.cs.princeton.edu/
+  - Classes : chair, table, box, sofa, trash_bin, indoor floor obstacles
+
+[F] MS COCO 2017 Common Objects in Context (118,287 Training Images)
+  - Website : https://cocodataset.org/
+  - Classes : 80 everyday object categories used for MobileNet-SSD & YOLO backbone pretraining
+
+3. ANNOTATION, TRAINING & EDGE EXPORT PLATFORMS
+--------------------------------------------------------------------------------
+- Roboflow (Browser Bounding-Box Annotation & YOLO/ONNX Dataset Export):
+  https://roboflow.com/
+
+- LabelImg (Offline Local YOLO / PASCAL VOC Bounding-Box Annotation Tool):
+  https://github.com/HumanSignal/labelImg
+
+- Ultralytics YOLOv8 / YOLO11 (Custom Detector Training & ONNX Export for Pi 5):
+  https://github.com/ultralytics/ultralytics
+  Docs: https://docs.ultralytics.com/
+
+- OpenCV DNN Module (Raspberry Pi 5 CPU Caffe & ONNX Inference Engine):
+  https://opencv.org/
+  Docs: https://docs.opencv.org/4.x/d2/d58/tutorial_table_of_content_dnn.html
+
+4. SHODH CUSTOM DATASET SCHEMA (shodh_dataset/)
+--------------------------------------------------------------------------------
+- Resolution : 640 x 480 (Rover Front USB Camera MJPG)
+- Format     : YOLO Normalized (<class_id> <x_center> <y_center> <width> <height>)
+- Splits     : 24 Train Images + 6 Validation Images (75 Total Bounding Boxes)
+- Class Map  :
+  0: obstacle
+  1: pothole
+  2: chair
+  3: bottle
+  4: person
+  5: sample_rock
+================================================================================
+
+How Each Website Source Is Used in Your Pipeline
+MobileNet-SSD & PASCAL VOC ([github.com/chuanqi305/MobileNet-SSD](https://github.com/chuanqi305/MobileNet-SSD)): Provides the pretrained .prototxt and .caffemodel weights running live on your Raspberry Pi 5 for real-time object recognition (CHAIR, BOTTLE, PERSON, TABLE, SOFA, PLANT, TV).
+
+RDD2022 & Pothole Detection ([github.com/sekilab/RoadDamageDetector](https://github.com/sekilab/RoadDamageDetector), [kaggle.com/datasets/atulyakumar98/pothole-detection-dataset](https://kaggle.com/datasets/atulyakumar98/pothole-detection-dataset)): Supplies labeled ground-level pothole and surface-crack images for training neural HOLE detection beyond fixed LAB luminance thresholds.
+
+NASA JPL AI4Mars ([github.com/nasa-jpl/AI4Mars](https://github.com/nasa-jpl/AI4Mars)): Provides low-angle planetary rover imagery for classifying traversable soil versus rocks and terrain hazards.
+
+Roboflow & Ultralytics: Used to annotate custom frames captured from SHODH's USB webcam and export a 320×320 .onnx model for OpenCV DNN on the Raspberry Pi 5.
