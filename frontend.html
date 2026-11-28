@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHODH — Neon AI Mission Control</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #080f24;
+      --card: #040917;
+      --cyan: #00f0ff;
+      --magenta: #ff2e88;
+      --emerald: #00ff9d;
+      --amber: #ffd000;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top left, #0a1936 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(5, 10, 26, 0.94);
+      border-bottom: 1px solid rgba(0, 240, 255, 0.3);
+      box-shadow: 0 4px 20px rgba(0, 240, 255, 0.12);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 1px;
+      color: var(--cyan);
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.55);
+    }
+    .brand small { display: block; color: var(--muted); font-size: 0.72rem; }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid var(--emerald);
+      color: var(--emerald);
+      background: rgba(0, 255, 157, 0.08);
+    }
+    .badge.live {
+      border-color: var(--magenta);
+      color: #ff66a8;
+      background: rgba(255, 46, 136, 0.12);
+    }
+    .conn-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      flex: 1 1 360px;
+      justify-content: flex-end;
+    }
+    .conn-bar input {
+      flex: 1 1 230px;
+      max-width: 360px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(0, 240, 255, 0.4);
+      background: #020617;
+      color: var(--text);
+      font-size: 0.82rem;
+      outline: none;
+    }
+    .conn-bar input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.35);
+    }
+    main {
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 14px;
+    }
+    .vp {
+      flex: 1 1 480px;
+      max-width: 560px;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid rgba(0, 240, 255, 0.32);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 0 24px rgba(0, 240, 255, 0.12);
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      max-width: 500px;
+      margin: 0 auto;
+      aspect-ratio: 1 / 1;
+      background: #000;
+      border: 2px solid var(--cyan);
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.32);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    #liveImg, #simCanvas { width: 100%; height: 100%; display: block; }
+    #liveImg { display: none; object-fit: contain; }
+    .hint { color: var(--cyan); font-size: 0.78rem; margin: 10px 0 2px; }
+    .pn {
+      width: 360px;
+      max-width: 100%;
+      padding: 12px;
+      background: var(--panel);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+    }
+    .row { display: flex; gap: 6px; }
+    button {
+      flex: 1;
+      padding: 10px 8px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      border-radius: 7px;
+      background: #0f172a;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      transition: box-shadow 0.15s, transform 0.08s;
+    }
+    button:hover { box-shadow: 0 0 11px rgba(0, 240, 255, 0.4); }
+    button:active { transform: scale(0.97); }
+    .kb {
+      background: #dc2626;
+      border-color: #ff4d6d;
+      box-shadow: 0 0 14px rgba(255, 46, 136, 0.48);
+      padding: 13px;
+      font-size: 1rem;
+      color: #fff;
+    }
+    .bg { background: #059669; border-color: var(--emerald); color: #fff; }
+    .ba { background: #d97706; border-color: var(--amber); color: #fff; }
+    .bb { background: #2563eb; border-color: var(--cyan); color: #fff; }
+    .bd { background: #0284c7; border-color: var(--cyan); padding: 14px; font-size: 0.95rem; color: #fff; }
+    .cd {
+      background: var(--card);
+      border: 1px solid rgba(0, 240, 255, 0.26);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      line-height: 1.5;
+    }
+    .btn-sm { flex: 0 0 auto; padding: 8px 12px; }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .pill {
+      background: #0b132b;
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+    }
+    .arm-state { color: var(--muted); font-size: 0.74rem; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div>
+        <h1>SHODH // NEON AI MISSION CONTROL</h1>
+        <small>Smart Habitat Obstacle &amp; Data Harvester — Raspberry Pi 5 + MobileNet-SSD</small>
+      </div>
+      <span id="modeBadge" class="badge">DEMO SIMULATOR</span>
+    </div>
+    <div class="conn-bar">
+      <input id="apiInput" type="url" placeholder="https://xxxx.trycloudflare.com or http://192.168.x.x:5000" />
+      <button class="bb btn-sm" onclick="connectLive()">CONNECT LIVE</button>
+      <button class="btn-sm" onclick="useDemo()">DEMO MODE</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="vp">
+      <div class="stage" id="stage">
+        <img id="liveImg" alt="SHODH Live Stream" />
+        <canvas id="simCanvas" width="480" height="480"></canvas>
+      </div>
+      <p class="hint" id="hintText">DEMO ACTIVE: Tap 2D map to route rover around obstacles | WASD: Drive | SPACE: Kill</p>
+    </div>
+
+    <div class="pn">
+      <button class="kb" onclick="sendCmd('kill')">EMERGENCY KILLSWITCH</button>
+      <div class="row">
+        <button class="bg" onclick="sendCmd('rearm')">RE-ARM</button>
+        <button class="ba" onclick="sendCmd('stop')">STOP</button>
+        <button class="bb" onclick="sendCmd('auto')">AUTO MOVE</button>
+      </div>
+
+      <div class="cd">
+        <div class="row" style="margin-bottom:7px">
+          <button onclick="sendCmd('mode',{v:'GROUND'})">2D NEON MAP</button>
+          <button onclick="sendCmd('mode',{v:'RADAR'})">PURE RADAR</button>
+          <button onclick="sendCmd('mode',{v:'CAM'})">AI CAM</button>
+        </div>
+        <div style="font-size:0.8rem">
+          AI Sensitivity: <b id="sv" style="color:var(--emerald)">1.0x</b>
+          <input id="sensSlider" type="range" min="5" max="18" value="10"
+            oninput="sv.innerText=(this.value/10).toFixed(1)+'x';sendCmd('sens',{v:this.value/10})"
+            style="width:56%;vertical-align:middle" />
+        </div>
+      </div>
+
+      <div class="cd">
+        <div style="color:var(--cyan);font-weight:700;margin-bottom:6px">WHEEL MOVEMENT PAD</div>
+        <div class="row" style="margin-bottom:6px">
+          <button class="bd" onpointerdown="drv(0,'down')" onpointerup="drv(0,'up')" onpointerleave="drv(0,'up')">▲ FORWARD</button>
+        </div>
+        <div class="row" style="margin-bottom:6px">
+          <button class="bd" onpointerdown="drv(-42,'down')" onpointerup="drv(0,'up')" onpointerleave="drv(0,'up')">◄ LEFT</button>
+          <button class="ba" onclick="sendCmd('stop')">■ STOP</button>
+          <button class="bd" onpointerdown="drv(42,'down')" onpointerup="drv(0,'up')" onpointerleave="drv(0,'up')">► RIGHT</button>
+        </div>
+        <div style="font-size:0.8rem">
+          Speed: <b id="spv" style="color:var(--emerald)">80%</b>
+          <input id="spd" type="range" min="40" max="100" value="80"
+            oninput="spv.innerText=this.value+'%'" style="width:65%;vertical-align:middle" />
+        </div>
+      </div>
+
+      <div class="cd">
+        <div>State: <b id="st" style="color:var(--emerald)">STANDBY</b> | Model: <b id="ai" style="color:var(--magenta)">SSD-AI</b></div>
+        <div style="font-size:0.77rem;color:var(--muted)">Link: <span id="sr">SIMULATED (/dev/ttyACM0)</span></div>
+        <div>AI Objects: <b id="al" style="color:var(--cyan)">CHAIR 92%, BOTTLE 86%</b></div>
+        <div class="metrics">
+          <div class="pill">Soil: <b id="sl" style="color:var(--emerald)">42%</b></div>
+          <div class="pill">Gas: <b id="gs" style="color:var(--amber)">14%</b></div>
+          <div class="pill">Sonar: <b id="ob" style="color:var(--cyan)">CLEAR</b></div>
+          <div class="pill">Probe: <b id="pr" style="color:var(--text)">UP</b></div>
+        </div>
+        <div id="rp" style="color:var(--emerald);margin-top:6px;font-size:0.78rem"></div>
+      </div>
+
+      <div class="row">
+        <button class="ba" onclick="sendCmd('probe_down')">Drop Probe (M)</button>
+        <button onclick="sendCmd('probe_up')">Lift Probe (U)</button>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('arm',{j:'B',d:10})">Base+</button>
+        <button onclick="sendCmd('arm',{j:'B',d:-10})">Base-</button>
+        <button onclick="sendCmd('arm',{j:'L',d:10})">Low+</button>
+        <button onclick="sendCmd('arm',{j:'L',d:-10})">Low-</button>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('arm',{j:'U',d:10})">Up+</button>
+        <button onclick="sendCmd('arm',{j:'U',d:-10})">Up-</button>
+        <button onclick="sendCmd('arm',{j:'C',d:5})">Open</button>
+        <button onclick="sendCmd('arm',{j:'C',d:-5})">Close</button>
+      </div>
+      <button class="bg" onclick="sendCmd('arm_home')">Home Arm (H)</button>
+      <div class="arm-state" id="armInfo">4-DOF Arm: Base 90° | Low 90° | Up 90° | Claw 45°</div>
+    </div>
+  </main>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const liveImg = document.getElementById('liveImg');
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const apiInput = document.getElementById('apiInput');
+    const modeBadge = document.getElementById('modeBadge');
+    const hintText = document.getElementById('hintText');
+
+    let liveBase = '';
+    let isLive = false;
+    let pollTimer = null;
+
+    const sim = {
+      state: 'STANDBY',
+      mode: 'GROUND',
+      killed: false,
+      sens: 1.0,
+      steer: 0,
+      speed: 0,
+      manual: null,
+      target: null,
+      probe: 'UP',
+      soil: 42,
+      gas: 14,
+      arm: { B: 90, L: 90, U: 90, C: 45 },
+      obstacles: [
+        { id: 1, lbl: 'CHAIR', kind: 'OBS', x: 112, y: 156, w: 68, h: 52, conf: 92 },
+        { id: 2, lbl: 'BOTTLE', kind: 'OBS', x: 296, y: 204, w: 46, h: 42, conf: 86 },
+        { id: 3, lbl: 'HOLE', kind: 'HOLE', x: 205, y: 98, w: 54, h: 40, conf: 95 }
+      ]
+    };
+
+    function cleanUrl(u) { return (u || '').trim().replace(/\/+$/, ''); }
+
+    function connectLive(customUrl) {
+      const u = cleanUrl(customUrl || apiInput.value);
+      if (!u) {
+        alert('Enter your Raspberry Pi IP (http://192.168.x.x:5000) or Cloudflare Tunnel URL (https://xxxx.trycloudflare.com).');
+        return;
+      }
+      liveBase = u;
+      apiInput.value = u;
+      localStorage.setItem('shodh_api_url', u);
+      isLive = true;
+      canvas.style.display = 'none';
+      liveImg.style.display = 'block';
+      liveImg.src = liveBase + '/video_feed?t=' + Date.now();
+      modeBadge.textContent = 'LIVE ROVER';
+      modeBadge.className = 'badge live';
+      hintText.textContent = 'CONNECTED TO ' + liveBase + ' | Tap 2D map: Set Target | SPACE: Kill';
+      if (pollTimer) clearInterval(pollTimer);
+      pollStatus();
+      pollTimer = setInterval(pollStatus, 500);
+    }
+
+    function useDemo() {
+      isLive = false;
+      if (pollTimer) clearInterval(pollTimer);
+      liveImg.src = '';
+      liveImg.style.display = 'none';
+      canvas.style.display = 'block';
+      modeBadge.textContent = 'DEMO SIMULATOR';
+      modeBadge.className = 'badge';
+      hintText.textContent = 'DEMO ACTIVE: Tap 2D map to route rover around obstacles | WASD: Drive | SPACE: Kill';
+      updateDemoTelemetry();
+    }
+
+    async function pollStatus() {
+      if (!isLive || !liveBase) return;
+      try {
+        const d = await (await fetch(liveBase + '/api/status')).json();
+        st.innerText = d.state;
+        ai.innerText = d.ai || 'SSD-AI';
+        sr.innerText = d.serial;
+        al.innerText = (d.ai_labels && d.ai_labels.length) ? d.ai_labels.join(', ') : 'NONE';
+        sl.innerText = d.telem.soil_pct + '%';
+        gs.innerText = d.telem.gas_pct + '%';
+        ob.innerText = d.telem.obs ? 'BLOCKED!' : 'CLEAR';
+        pr.innerText = d.telem.probe;
+        if (d.report) {
+          rp.innerText = 'Report (' + d.report.time + '): Soil ' + d.report.soil + '% | Gas ' + d.report.gas + '%';
+        }
+      } catch (e) {
+        sr.innerText = 'WAITING FOR PI 5 (' + liveBase + ')';
+      }
+    }
+
+    function sendCmd(c, p = {}) {
+      if (isLive && liveBase) {
+        fetch(liveBase + '/api/cmd', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ c, ...p })
+        }).catch(() => {});
+        return;
+      }
+      if (c === 'kill') {
+        sim.killed = true; sim.state = 'KILLED'; sim.target = null; sim.manual = null; sim.speed = 0;
+      } else if (c === 'rearm') {
+        sim.killed = false; sim.state = 'STANDBY';
+      } else if (c === 'stop') {
+        sim.target = null; sim.manual = null; sim.speed = 0; if (!sim.killed) sim.state = 'STANDBY';
+      } else if (c === 'auto') {
+        if (!sim.killed) { sim.target = null; sim.manual = null; sim.state = 'AUTONOMOUS'; }
+      } else if (c === 'target') {
+        if (!sim.killed) { sim.manual = null; sim.target = { x: p.x, y: p.y }; sim.state = 'GOTO_TARGET'; }
+      } else if (c === 'drive') {
+        if (!sim.killed) {
+          sim.target = null;
+          if (p.mode === 'down') { sim.manual = { st: p.st, sp: p.sp }; sim.state = 'MANUAL_DRIVE'; }
+          else { sim.manual = null; sim.speed = 0; sim.state = 'STANDBY'; }
+        }
+      } else if (c === 'mode') {
+        sim.mode = p.v;
+      } else if (c === 'sens') {
+        sim.sens = p.v;
+      } else if (c === 'probe_down') {
+        sim.probe = 'DOWN'; sim.state = 'SAMPLING';
+        const t = new Date().toTimeString().slice(0, 8);
+        sim.soil = Math.floor(34 + Math.random() * 28);
+        sim.gas = Math.floor(8 + Math.random() * 14);
+        rp.innerText = 'Report (' + t + '): Soil ' + sim.soil + '% | Gas ' + sim.gas + '%';
+      } else if (c === 'probe_up') {
+        sim.probe = 'UP'; if (!sim.killed) sim.state = 'STANDBY';
+      } else if (c === 'arm') {
+        sim.arm[p.j] = Math.max(10, Math.min(170, sim.arm[p.j] + p.d));
+      } else if (c === 'arm_home') {
+        sim.arm = { B: 90, L: 90, U: 90, C: 45 };
+      }
+      updateDemoTelemetry();
+    }
+
+    function updateDemoTelemetry() {
+      if (isLive) return;
+      st.innerText = sim.state;
+      ai.innerText = 'SSD-AI';
+      sr.innerText = 'SIMULATED (/dev/ttyACM0)';
+      al.innerText = sim.obstacles.filter(o => o.kind === 'OBS').map(o => o.lbl + ' ' + o.conf + '%').join(', ');
+      sl.innerText = sim.soil + '%';
+      gs.innerText = sim.gas + '%';
+      pr.innerText = sim.probe;
+      armInfo.innerText = `4-DOF Arm: Base ${sim.arm.B}° | Low ${sim.arm.L}° | Up ${sim.arm.U}° | Claw ${sim.arm.C}°`;
+    }
+
+    stage.onclick = e => {
+      const r = stage.getBoundingClientRect();
+      const x = Math.round(((e.clientX - r.left) / r.width) * 480);
+      const y = Math.round(((e.clientY - r.top) / r.height) * 480);
+      sendCmd('target', { x, y });
+    };
+    stage.oncontextmenu = e => { e.preventDefault(); sendCmd('auto'); };
+
+    document.onkeydown = e => {
+      if (document.activeElement === apiInput || e.repeat) return;
+      if (e.code === 'Space') { e.preventDefault(); sendCmd('kill'); }
+      else if (e.key === 'w' || e.key === 'ArrowUp') drv(0, 'down');
+      else if (e.key === 'a' || e.key === 'ArrowLeft') drv(-42, 'down');
+      else if (e.key === 'd' || e.key === 'ArrowRight') drv(42, 'down');
+      else if (e.key === 's' || e.key === 'ArrowDown') sendCmd('stop');
+    };
+    document.onkeyup = e => {
+      if (['w', 'a', 'd', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) drv(0, 'up');
+    };
+    function drv(stVal, mode) { sendCmd('drive', { st: stVal, sp: Number(spd.value) / 100, mode }); }
+
+    function computeDemoPath(gx, gy) {
+      const pts = [[240, 352]];
+      let cx = 240, cy = 352;
+      for (let i = 0; i < 24; i++) {
+        let dx = gx - cx, dy = gy - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 16) { pts.push([gx, gy]); break; }
+        dx /= dist; dy /= dist;
+        for (const o of sim.obstacles) {
+          const ox = o.x + o.w / 2, oy = o.y + o.h / 2;
+          const rad = Math.max(o.w, o.h) * 0.65 + 24;
+          const rx = cx - ox, ry = cy - oy;
+          const od = Math.hypot(rx, ry);
+          if (od < rad && od > 1) {
+            const push = (rad - od) / rad * 1.65;
+            dx += (rx / od) * push;
+            dy += (ry / od) * push;
+          }
+        }
+        const m = Math.hypot(dx, dy) || 1;
+        cx += (dx / m) * 16; cy += (dy / m) * 16;
+        pts.push([cx, cy]);
+      }
+      return pts;
+    }
+
+    function drawSim() {
+      requestAnimationFrame(drawSim);
+      if (isLive) return;
+
+      let path = [];
+      let avoiding = false;
+      if (!sim.killed) {
+        if (sim.manual) {
+          sim.steer = sim.manual.st;
+          sim.speed = sim.manual.sp;
+        } else if (sim.state === 'GOTO_TARGET' && sim.target) {
+          const dist = Math.hypot(sim.target.x - 240, sim.target.y - 352);
+          if (dist < 16) {
+            sim.target = null; sim.state = 'ARRIVED'; sim.speed = 0; sim.steer *= 0.7;
+            updateDemoTelemetry();
+          } else {
+            path = computeDemoPath(sim.target.x, sim.target.y);
+            const wp = path[Math.min(path.length - 1, 3)] || [sim.target.x, sim.target.y];
+            const ang = Math.atan2(wp[1] - 352, wp[0] - 240) + Math.PI / 2;
+            const deg = Math.max(-36, Math.min(36, (ang * 180) / Math.PI));
+            sim.steer = sim.steer * 0.75 + deg * 0.25;
+            sim.speed = 0.65;
+            avoiding = Math.abs(deg) > 10;
+            const dth = (sim.steer / 45) * 0.022;
+            const ds = sim.speed * 1.8;
+            const rot = (x, y) => {
+              const vx = x - 240, vy = y - 352;
+              return [
+                240 + vx * Math.cos(dth) + vy * Math.sin(dth),
+                352 - vx * Math.sin(dth) + vy * Math.cos(dth) + ds
+              ];
+            };
+            const nt = rot(sim.target.x, sim.target.y);
+            sim.target = { x: nt[0], y: nt[1] };
+            for (const o of sim.obstacles) {
+              const np = rot(o.x + o.w / 2, o.y + o.h / 2);
+              o.x = np[0] - o.w / 2; o.y = np[1] - o.h / 2;
+              if (o.y > 490) { o.y = -40; o.x = 60 + Math.random() * 320; }
+            }
+          }
+        } else if (sim.state === 'AUTONOMOUS') {
+          path = computeDemoPath(240, 68);
+          const wp = path[Math.min(path.length - 1, 3)] || [240, 68];
+          const ang = Math.atan2(wp[1] - 352, wp[0] - 240) + Math.PI / 2;
+          const deg = Math.max(-32, Math.min(32, (ang * 180) / Math.PI));
+          sim.steer = sim.steer * 0.78 + deg * 0.22;
+          sim.speed = 0.6;
+          avoiding = Math.abs(deg) > 9;
+          for (const o of sim.obstacles) {
+            o.y += 1.4;
+            o.x -= sim.steer * 0.035;
+            if (o.y > 490) { o.y = -50; o.x = 55 + Math.random() * 330; }
+          }
+        } else {
+          sim.steer *= 0.85;
+          sim.speed = 0;
+        }
+      }
+
+      ctx.fillStyle = sim.mode === 'GROUND' ? '#040c1e' : '#020612';
+      ctx.fillRect(0, 0, 480, 480);
+
+      if (sim.mode === 'CAM') {
+        ctx.fillStyle = '#07142b';
+        ctx.fillRect(0, 26, 480, 454);
+        ctx.strokeStyle = 'rgba(0,240,255,0.18)';
+        for (let y = 180; y < 480; y += 36) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(480, y); ctx.stroke();
+        }
+        sim.obstacles.forEach((o, i) => {
+          const bx = 50 + i * 135, by = 175 + (i % 2) * 45, bw = 110, bh = 125;
+          ctx.strokeStyle = o.kind === 'OBS' ? '#ff2e88' : '#ffd000';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = '#00f0ff';
+          ctx.font = 'bold 13px monospace';
+          ctx.fillText(o.lbl + ' ' + o.conf + '%', bx + 4, by - 6);
+        });
+      } else {
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
+        ctx.lineWidth = 1;
+        for (let p = 0; p <= 480; p += 40) {
+          ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 480); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(480, p); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+        for (let r = 60; r <= 420; r += 60) {
+          ctx.beginPath(); ctx.arc(240, 352, r, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        for (const o of sim.obstacles) {
+          const col = o.kind === 'OBS' ? '#ff2e88' : '#ffd000';
+          ctx.fillStyle = o.kind === 'OBS' ? 'rgba(255,46,136,0.15)' : 'rgba(255,208,0,0.15)';
+          ctx.fillRect(o.x, o.y, o.w, o.h);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(o.x, o.y, o.w, o.h);
+          ctx.fillStyle = col;
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText(o.lbl + '#' + o.id, o.x, Math.max(40, o.y - 5));
+        }
+
+        if (path.length > 1) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(0,255,157,0.32)';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          path.forEach((pt, idx) => idx ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]));
+          ctx.stroke();
+          ctx.strokeStyle = '#00ff9d';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (sim.target) {
+          ctx.fillStyle = '#ffd000';
+          ctx.beginPath(); ctx.arc(sim.target.x, sim.target.y, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#00f0ff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(sim.target.x, sim.target.y, 13, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        ctx.fillStyle = '#0b132b';
+        ctx.fillRect(204, 368, 72, 96);
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(204, 368, 72, 96);
+        [[192,374],[276,374],[192,430],[276,430]].forEach(([wx, wy]) => {
+          ctx.fillStyle = '#1e90ff';
+          ctx.fillRect(wx, wy, 12, 28);
+          ctx.strokeStyle = '#7df9ff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(wx, wy, 12, 28);
+        });
+        ctx.fillStyle = '#a21caf';
+        ctx.fillRect(224, 344, 32, 24);
+        ctx.strokeStyle = '#f0abfc';
+        ctx.strokeRect(224, 344, 32, 24);
+        const tipX = 240 + sim.steer * 1.25;
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(240, 352); ctx.lineTo(tipX, 304); ctx.stroke();
+
+        ctx.fillStyle = '#07142b';
+        ctx.fillRect(344, 30, 128, 96);
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(344, 30, 128, 96);
+        ctx.strokeStyle = '#ff2e88';
+        ctx.strokeRect(358, 56, 36, 48);
+        ctx.strokeRect(418, 66, 32, 40);
+        ctx.fillStyle = '#00f0ff';
+        ctx.font = '10px monospace';
+        ctx.fillText('SSD-AI CAM', 350, 44);
+      }
+
+      ctx.fillStyle = '#040812';
+      ctx.fillRect(0, 0, 480, 26);
+      ctx.fillStyle = avoiding ? '#00f0ff' : '#00ff9d';
+      ctx.font = 'bold 12px monospace';
+      const lbl = avoiding ? sim.state + '(AVOID)' : sim.state;
+      ctx.fillText(`SIM-CAM | SSD-AI | ${lbl} | O:2 H:1`, 8, 17);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const saved = params.get('api') || localStorage.getItem('shodh_api_url') || '';
+    if (saved) {
+      apiInput.value = saved;
+      if (params.get('api')) connectLive(saved);
+    }
+    updateDemoTelemetry();
+    drawSim();
+  </script>
+</body>
+</html>
